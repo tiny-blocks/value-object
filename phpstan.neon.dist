@@ -8,19 +8,33 @@ parameters:
         # Order fixture stores arbitrary arrays for structural-equality tests.
         - identifier: missingType.iterableValue
           path: tests/Models/Order.php
-        # Internal array-equality collaborator accepts arrays with arbitrary value types by design.
-        - identifier: missingType.iterableValue
-          path: src/Internal/ArrayEquality.php
-        # Internal array-hash collaborator accepts arrays with arbitrary value types by design.
-        - identifier: missingType.iterableValue
-          path: src/Internal/ArrayHash.php
-        # Internal property extractor returns an untyped array by design; PHPDoc is prohibited in Internal/.
-        - identifier: missingType.iterableValue
-          path: src/Internal/ObjectProperties.php
         # Private properties are read via reflection; PHPStan cannot trace reflection-based access.
         - identifier: property.onlyWritten
           path: tests/Models/PrivateMoney.php
         # Private property is read via reflection; PHPStan cannot trace reflection-based access.
         - identifier: property.onlyWritten
           path: tests/Models/MixedVisibilityProfile.php
+        # Private properties are read as whole state; PHPStan cannot trace that access.
+        - identifier: property.onlyWritten
+          path: tests/Models/Passport.php
+        - identifier: property.onlyWritten
+          path: tests/Models/IdentityDocument.php
+        - identifier: property.onlyWritten
+          path: tests/Models/EmailAddress.php
+        # Internal collaborators accept and return arrays with arbitrary value types by design.
+        - identifier: missingType.iterableValue
+          path: src/Internal
+        # Objects outside the library reach these calls only after their methods were inspected by reflection.
+        - identifier: method.notFound
+          paths:
+              - src/Internal/ObjectForm.php
+              - src/Internal/ObjectEquality.php
+        # Data providers return rows of arbitrary value types.
+        - identifier: missingType.iterableValue
+          path: tests/Unit
+        # Fixtures declare unusable or untyped equality methods on purpose, to prove how they are treated.
+        - identifier: method.unused
+          path: tests/Unit/ValueObjectBehaviorEqualsTest.php
+        - identifier: missingType.parameter
+          path: tests/Unit/ValueObjectBehaviorEqualsTest.php
     reportUnmatchedIgnoredErrors: true

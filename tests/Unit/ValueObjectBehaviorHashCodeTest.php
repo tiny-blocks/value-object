@@ -4,20 +4,40 @@ declare(strict_types=1);
 
 namespace TinyBlocks\Vo\Unit;
 
+use DateTime;
+use DateTimeImmutable;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use ReflectionClass;
+use stdClass;
 use TinyBlocks\Vo\Models\Coordinate;
 use TinyBlocks\Vo\Models\Currency;
+use TinyBlocks\Vo\Models\Distance;
+use TinyBlocks\Vo\Models\DueDate;
+use TinyBlocks\Vo\Models\EmailAddress;
 use TinyBlocks\Vo\Models\Invoice;
 use TinyBlocks\Vo\Models\MixedVisibilityProfile;
 use TinyBlocks\Vo\Models\Money;
 use TinyBlocks\Vo\Models\Order;
+use TinyBlocks\Vo\Models\Passport;
+use TinyBlocks\Vo\Models\Period;
 use TinyBlocks\Vo\Models\Point;
+use TinyBlocks\Vo\Models\Priority;
 use TinyBlocks\Vo\Models\PrivateMoney;
 use TinyBlocks\Vo\Models\Profile;
+use TinyBlocks\Vo\Models\PromotionCode;
 use TinyBlocks\Vo\Models\Rating;
+use TinyBlocks\Vo\Models\RegionalCurrency;
+use TinyBlocks\Vo\Models\VoucherCode;
+use TinyBlocks\Vo\Models\Weight;
 
 final class ValueObjectBehaviorHashCodeTest extends TestCase
 {
+    protected function tearDown(): void
+    {
+        ini_restore('serialize_precision');
+    }
+
     public function testHashCodeWhenArrayOrderDiffersThenHashesDiffer(): void
     {
         /** @Given an Order with items in ascending order */
@@ -28,6 +48,37 @@ final class ValueObjectBehaviorHashCodeTest extends TestCase
 
         /** @When checking whether both hashes differ */
         $haveDifferentHashes = $left->hashCode() !== $right->hashCode();
+
+        /** @Then the result is true */
+        self::assertTrue($haveDifferentHashes);
+    }
+
+    public function testHashCodeWhenReadHookValuesMatchThenHashesMatch(): void
+    {
+        /** @Given an EmailAddress whose get hook lowers the stored text */
+        $left = new EmailAddress(address: 'ADA@example.com');
+
+        /** @And another EmailAddress stored in lower case */
+        $right = new EmailAddress(address: 'ada@example.com');
+
+        /** @When checking whether both hashes match */
+        $haveSameHash = $left->hashCode() === $right->hashCode();
+
+        /** @Then the result is true */
+        self::assertTrue($haveSameHash);
+    }
+
+    #[DataProvider('distinctElementsDataProvider')]
+    public function testHashCodeWhenElementsAreDistinctThenHashesDiffer(mixed $left, mixed $right): void
+    {
+        /** @Given an Order holding the first element */
+        $order = new Order(items: [$left], number: 1);
+
+        /** @And another Order holding the second element */
+        $otherOrder = new Order(items: [$right], number: 1);
+
+        /** @When checking whether both hashes differ */
+        $haveDifferentHashes = $order->hashCode() !== $otherOrder->hashCode();
 
         /** @Then the result is true */
         self::assertTrue($haveDifferentHashes);
@@ -63,6 +114,21 @@ final class ValueObjectBehaviorHashCodeTest extends TestCase
         self::assertTrue($haveDifferentHashes);
     }
 
+    public function testHashCodeWhenZerosHaveOppositeSignsThenHashesMatch(): void
+    {
+        /** @Given a Point at the origin */
+        $left = new Point(latitude: 0.0, longitude: 0.0);
+
+        /** @And another Point at the origin, reached through negative zero */
+        $right = new Point(latitude: -0.0, longitude: 0.0);
+
+        /** @When checking whether both hashes match */
+        $haveSameHash = $left->hashCode() === $right->hashCode();
+
+        /** @Then the result is true */
+        self::assertTrue($haveSameHash);
+    }
+
     public function testHashCodeWhenPrivatePropertyDiffersThenHashesDiffer(): void
     {
         /** @Given a PrivateMoney instance for one hundred BRL */
@@ -76,6 +142,24 @@ final class ValueObjectBehaviorHashCodeTest extends TestCase
 
         /** @Then the result is true */
         self::assertTrue($haveDifferentHashes);
+    }
+
+    public function testHashCodeWhenResourceIsClosedThenTheHashIsUnchanged(): void
+    {
+        /** @Given an open resource */
+        $handle = tmpfile();
+
+        /** @And an Order holding that resource */
+        $order = new Order(items: [$handle], number: 1);
+
+        /** @And the hash taken while it is open */
+        $hashCode = $order->hashCode();
+
+        /** @When the resource is closed */
+        is_resource($handle) && fclose($handle);
+
+        /** @Then the hash stays the same */
+        self::assertSame($hashCode, $order->hashCode());
     }
 
     public function testHashCodeWhenInstancesAreEqualByEqualsThenHashesMatch(): void
@@ -106,6 +190,21 @@ final class ValueObjectBehaviorHashCodeTest extends TestCase
 
         /** @Then the result is true */
         self::assertTrue($haveDifferentHashes);
+    }
+
+    public function testHashCodeWhenNestedEqualitySpansTwoClassesThenHashesMatch(): void
+    {
+        /** @Given an Order holding a promotion code, which equals any code of its family */
+        $left = new Order(items: [new PromotionCode(value: 'summer')], number: 1);
+
+        /** @And another Order holding a voucher with the same code */
+        $right = new Order(items: [new VoucherCode(value: 'summer')], number: 1);
+
+        /** @When checking whether both hashes match */
+        $haveSameHash = $left->hashCode() === $right->hashCode();
+
+        /** @Then the result is true */
+        self::assertTrue($haveSameHash);
     }
 
     public function testHashCodeWhenNestedValueObjectStateDiffersThenHashesDiffer(): void
@@ -153,16 +252,129 @@ final class ValueObjectBehaviorHashCodeTest extends TestCase
         self::assertTrue($haveSameHash);
     }
 
-    public function testHashCodeWhenStaticPropertyExistsThenOnlyInstanceStateIsHashed(): void
+    public function testHashCodeWhenBothOrdersHoldTheSamePlainObjectThenHashesMatch(): void
     {
-        /** @Given a Rating instance whose class also declares a static property */
-        $rating = new Rating(score: 5);
+        /** @Given an object without equality of its own */
+        $plainObject = new stdClass();
 
-        /** @When computing the structural hash */
-        $hashCode = $rating->hashCode();
+        /** @And an Order holding that object */
+        $left = new Order(items: [$plainObject], number: 1);
 
-        /** @Then the hash reflects only the instance state, excluding the static property */
-        self::assertSame(hash('xxh128', "TinyBlocks\\Vo\\Models\\Rating|score=5"), $hashCode);
+        /** @And another Order holding the same object */
+        $right = new Order(items: [$plainObject], number: 1);
+
+        /** @When checking whether both hashes match */
+        $haveSameHash = $left->hashCode() === $right->hashCode();
+
+        /** @Then the result is true */
+        self::assertTrue($haveSameHash);
+    }
+
+    public function testHashCodeWhenDatesShareClassMomentAndTimezoneThenHashesMatch(): void
+    {
+        /** @Given a Period built from one pair of dates */
+        $left = new Period(
+            startAt: new DateTimeImmutable('2026-01-01T00:00:00.000001+00:00'),
+            endAt: new DateTimeImmutable('2026-12-31T23:59:59+00:00')
+        );
+
+        /** @And another Period built from separate dates with the same state */
+        $right = new Period(
+            startAt: new DateTimeImmutable('2026-01-01T00:00:00.000001+00:00'),
+            endAt: new DateTimeImmutable('2026-12-31T23:59:59+00:00')
+        );
+
+        /** @When checking whether both hashes match */
+        $haveSameHash = $left->hashCode() === $right->hashCode();
+
+        /** @Then the result is true */
+        self::assertTrue($haveSameHash);
+    }
+
+    public function testHashCodeWhenInheritedPrivatePropertyDiffersThenHashesDiffer(): void
+    {
+        /** @Given a Passport whose number is private to the parent class */
+        $left = new Passport(number: 'A1', country: 'BR');
+
+        /** @And another Passport with a different number */
+        $right = new Passport(number: 'B2', country: 'BR');
+
+        /** @When checking whether both hashes differ */
+        $haveDifferentHashes = $left->hashCode() !== $right->hashCode();
+
+        /** @Then the result is true */
+        self::assertTrue($haveDifferentHashes);
+    }
+
+    public function testHashCodeWhenLazyInstancesHoldDifferentStateThenHashesDiffer(): void
+    {
+        /** @Given a Money not initialized yet, for one hundred BRL */
+        $left = new ReflectionClass(Money::class)->newLazyGhost(
+            static function (Money $money): void {
+                $money->__construct(amount: 100, currency: Currency::BRL);
+            }
+        );
+
+        /** @And another Money not initialized yet, for two hundred BRL */
+        $right = new ReflectionClass(Money::class)->newLazyGhost(
+            static function (Money $money): void {
+                $money->__construct(amount: 200, currency: Currency::BRL);
+            }
+        );
+
+        /** @When checking whether both hashes differ */
+        $haveDifferentHashes = $left->hashCode() !== $right->hashCode();
+
+        /** @Then the result is true */
+        self::assertTrue($haveDifferentHashes);
+    }
+
+    public function testHashCodeWhenValueObjectExtendsNativeDateThenTheMomentCounts(): void
+    {
+        /** @Given a DueDate, which is itself a native date */
+        $left = new DueDate(moment: '2026-01-10T00:00:00+00:00', reason: 'rent');
+
+        /** @And another DueDate one day later with the same reason */
+        $right = new DueDate(moment: '2026-01-11T00:00:00+00:00', reason: 'rent');
+
+        /** @When checking whether both hashes differ */
+        $haveDifferentHashes = $left->hashCode() !== $right->hashCode();
+
+        /** @Then the result is true */
+        self::assertTrue($haveDifferentHashes);
+    }
+
+    public function testHashCodeWhenFloatPrecisionIsReducedThenCloseFloatsStillDiffer(): void
+    {
+        /** @Given a runtime that writes floats with three digits */
+        ini_set('serialize_precision', '3');
+
+        /** @And a Point with seven decimal places */
+        $left = new Point(latitude: 1.1234567, longitude: 0.0);
+
+        /** @And another Point that differs in the last place */
+        $right = new Point(latitude: 1.1234568, longitude: 0.0);
+
+        /** @When checking whether both hashes differ */
+        $haveDifferentHashes = $left->hashCode() !== $right->hashCode();
+
+        /** @Then the result is true */
+        self::assertTrue($haveDifferentHashes);
+    }
+
+    public function testHashCodeWhenPlainObjectsAreReleasedThenEveryHashIsStillDistinct(): void
+    {
+        /** @Given one hundred orders, each holding an object released before the next one exists */
+        $hashCodes = array_map(
+            static fn(): string => new Order(items: [new stdClass()], number: 1)->hashCode(),
+            range(1, 100)
+        );
+
+        /** @When counting the distinct hashes */
+        $distinctHashCodes = count(array_unique($hashCodes));
+
+        /** @Then no hash was given to two objects */
+        self::assertSame(100, $distinctHashCodes);
     }
 
     public function testHashCodeWhenInvokedTwiceOnSameInstanceThenHashesAreDeterministic(): void
@@ -176,6 +388,21 @@ final class ValueObjectBehaviorHashCodeTest extends TestCase
 
         /** @Then both invocations return the same hash */
         self::assertSame($first, $second);
+    }
+
+    public function testHashCodeWhenNestedValueObjectDefinesItsOwnHashThenThatHashIsUsed(): void
+    {
+        /** @Given an Order holding a promotion code that ignores letter case */
+        $left = new Order(items: [new PromotionCode(value: 'SUMMER')], number: 1);
+
+        /** @And another Order with the same code in lower case */
+        $right = new Order(items: [new PromotionCode(value: 'summer')], number: 1);
+
+        /** @When checking whether both hashes match */
+        $haveSameHash = $left->hashCode() === $right->hashCode();
+
+        /** @Then the result is true */
+        self::assertTrue($haveSameHash);
     }
 
     public function testHashCodeWhenNullablePropertyDiffersFromPopulatedThenHashesDiffer(): void
@@ -208,16 +435,19 @@ final class ValueObjectBehaviorHashCodeTest extends TestCase
         self::assertTrue($haveSameHash);
     }
 
-    public function testHashCodeWhenNullablePropertyIsNullThenSerializesNullAsLiteralNull(): void
+    public function testHashCodeWhenPlainObjectDeclaresEqualityAndMatchesThenHashesMatch(): void
     {
-        /** @Given a Profile whose nickname is null */
-        $profile = new Profile(name: 'Ada', nickname: null);
+        /** @Given an Order holding a Weight, which declares equals and hashCode without being a Value Object */
+        $left = new Order(items: [new Weight(grams: 10)], number: 1);
 
-        /** @When computing the structural hash */
-        $hashCode = $profile->hashCode();
+        /** @And another Order holding the same Weight */
+        $right = new Order(items: [new Weight(grams: 10)], number: 1);
 
-        /** @Then the hash matches the xxh128 of the documented serialization with NULL for the null property */
-        self::assertSame(hash('xxh128', "TinyBlocks\\Vo\\Models\\Profile|name='Ada'|nickname=NULL"), $hashCode);
+        /** @When checking whether both hashes match */
+        $haveSameHash = $left->hashCode() === $right->hashCode();
+
+        /** @Then the result is true */
+        self::assertTrue($haveSameHash);
     }
 
     public function testHashCodeWhenArrayOfNestedValueObjectsCarriesSameStateThenHashesMatch(): void
@@ -262,6 +492,21 @@ final class ValueObjectBehaviorHashCodeTest extends TestCase
         self::assertTrue($haveDifferentHashes);
     }
 
+    public function testHashCodeWhenAnotherInstanceIsCreatedThenStaticStateDoesNotChangeTheHash(): void
+    {
+        /** @Given a Rating, whose class counts its instances in a static property */
+        $rating = new Rating(score: 5);
+
+        /** @And the hash of that Rating */
+        $hashCode = $rating->hashCode();
+
+        /** @When another Rating is created */
+        $otherRating = new Rating(score: 5);
+
+        /** @Then both ratings share the hash taken before */
+        self::assertSame([$hashCode, $hashCode], [$rating->hashCode(), $otherRating->hashCode()]);
+    }
+
     public function testHashCodeWhenNestedValueObjectsAreDistinctInstancesWithSameStateThenHashesMatch(): void
     {
         /** @Given an Invoice with a Money total */
@@ -290,5 +535,36 @@ final class ValueObjectBehaviorHashCodeTest extends TestCase
 
         /** @Then the result is true */
         self::assertTrue($haveSameHash);
+    }
+
+    public static function distinctElementsDataProvider(): array
+    {
+        return [
+            'Zero and tiny float'                    => [0.0, 1.0e-300],
+            'Null and its name'                      => [null, 'NULL'],
+            'Integer and float'                      => [1, 1.0],
+            'Integer and string'                     => [1, '1'],
+            'Integer and boolean'                    => [1, true],
+            'Two open resources'                     => [fopen('php://memory', 'r'), fopen('php://memory', 'r')],
+            'Array keys that quote values'           => [['a' => 'x', 'b' => 'y'], ["a='x';b" => 'y']],
+            'Nested and flat array'                  => [[['a']], ['a']],
+            'Dates one microsecond apart'            => [
+                new DateTimeImmutable('2026-01-01T00:00:00.000001+00:00'),
+                new DateTimeImmutable('2026-01-01T00:00:00.000002+00:00')
+            ],
+            'Dates in different timezones'           => [
+                new DateTimeImmutable('2026-01-01T00:00:00+00:00'),
+                new DateTimeImmutable('2025-12-31T21:00:00-03:00')
+            ],
+            'Dates of different classes'             => [
+                new DateTimeImmutable('2026-01-01T00:00:00+00:00'),
+                new DateTime('2026-01-01T00:00:00+00:00')
+            ],
+            'Enums that declare the same hash'       => [Priority::LOW, Priority::HIGH],
+            'Enums that share a case name'           => [Currency::BRL, RegionalCurrency::BRL],
+            'Different weights'                      => [new Weight(grams: 1), new Weight(grams: 2)],
+            'Weight and distance of the same number' => [new Weight(grams: 1), new Distance(meters: 1)],
+            'Float and a code that spells its bytes' => [1.5, new PromotionCode(value: pack('E', 1.5))]
+        ];
     }
 }

@@ -10,18 +10,17 @@ final readonly class ValueObjectEquality
 {
     public static function areEqual(ValueObject $left, ValueObject $right): bool
     {
+        if ($left === $right) {
+            return true;
+        }
+
         if ($left::class !== $right::class) {
             return false;
         }
 
-        $rightProperties = ObjectProperties::extract(subject: $right);
+        $leftState = ObjectState::of(subject: $left);
+        $rightState = ObjectState::of(subject: $right);
 
-        return array_all(
-            ObjectProperties::extract(subject: $left),
-            fn(mixed $element, string $name): bool => StructuralEquality::areEqual(
-                left: $element,
-                right: $rightProperties[$name]
-            )
-        );
+        return $leftState === $rightState || ArrayEquality::areEqual(left: $leftState, right: $rightState);
     }
 }

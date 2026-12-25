@@ -12,12 +12,12 @@ final readonly class ArrayEquality
             return false;
         }
 
-        return array_all(
-            $left,
-            fn(mixed $element, int|string $key): bool => StructuralEquality::areEqual(
-                left: $element,
-                right: $right[$key]
-            )
-        );
+        foreach ($left as $key => $element) {
+            if (!StructuralEquality::areEqual(left: $element, right: $right[$key])) {
+                return false;
+            }
+        }
+
+        return true;
     }
 }

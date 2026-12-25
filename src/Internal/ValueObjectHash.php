@@ -8,15 +8,12 @@ use TinyBlocks\Vo\ValueObject;
 
 final readonly class ValueObjectHash
 {
+    private const string ALGORITHM = 'xxh128';
+
     public static function hash(ValueObject $subject): string
     {
-        $serialized = $subject::class;
+        $state = StructuralForm::of(subject: ObjectState::of(subject: $subject));
 
-        foreach (ObjectProperties::extract(subject: $subject) as $name => $element) {
-            $template = '%s|%s=%s';
-            $serialized = sprintf($template, $serialized, $name, StructuralHash::hash(subject: $element));
-        }
-
-        return hash('xxh128', $serialized);
+        return hash(self::ALGORITHM, serialize([$subject::class, $state]));
     }
 }

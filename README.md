@@ -1,29 +1,26 @@
 # Value Object
 
-[![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![License](https://img.shields.io/badge/license-MIT-green)](https://github.com/tiny-blocks/value-object/blob/main/LICENSE)
 
 * [Overview](#overview)
 * [Installation](#installation)
 * [How to use](#how-to-use)
-    + [Declaring a Value Object](#declaring-a-value-object)
-    + [Comparing with equals](#comparing-with-equals)
-    + [Hashing with hashCode](#hashing-with-hashcode)
-    + [Behavior with nested types](#behavior-with-nested-types)
+    + [Declaring a value object](#declaring-a-value-object)
+    + [Hashing](#hashing)
+    + [How each property is compared](#how-each-property-is-compared)
+    + [Comparing in another way](#comparing-in-another-way)
 * [FAQ](#faq)
 * [License](#license)
 * [Contributing](#contributing)
 
 ## Overview
 
-A **V**alue **O**bject (**VO**) is a type that is distinguishable only by the state of its properties. Unlike an
-entity, which has a unique identifier and remains distinct even if its properties are identical, VOs with the same
-properties are considered equal.
+A [value object](https://martinfowler.com/bliki/ValueObject.html) is a type identified only by its values, such as an
+amount or an address. Two instances with the same values are the same thing, while PHP compares objects either by
+instance or with loose rules.
 
-This library exposes the `ValueObject` interface, which defines structural equality through `equals()` and a
-deterministic hash through `hashCode()`, and the `ValueObjectBehavior` trait, which provides the default recursive
-implementation for both operations.
-
-More details about [VOs](https://martinfowler.com/bliki/ValueObject.html).
+The library gives the `ValueObject` interface, with `equals()` and `hashCode()`, and the `ValueObjectBehavior` trait,
+which implements both by comparing every property.
 
 ## Installation
 
@@ -33,17 +30,10 @@ composer require tiny-blocks/value-object
 
 ## How to use
 
-### Declaring a Value Object
+### Declaring a value object
 
-Declare your VO as `readonly class` (PHP 8.2+) so that PHP enforces immutability at the language level. Mutable
-properties violate Value Object semantics even when `equals` and `hashCode` still function.
-
-Every non-static property takes part in equality and hashing, whatever its visibility. This includes the private
-properties declared by parent classes. A property with a `get` hook counts by the value that the hook returns.
-
-A Value Object may extend a native date, and its moment and timezone then count as state. The state that other native
-classes keep out of their properties, such as the elements of an `ArrayObject`, is not seen. Hold such an object in a
-property instead of extending its class.
+Implement `ValueObject` and use `ValueObjectBehavior`. Declare the class as `readonly`, so PHP refuses any change after
+construction.
 
 ```php
 <?php
@@ -53,20 +43,28 @@ declare(strict_types=1);
 use TinyBlocks\Vo\ValueObject;
 use TinyBlocks\Vo\ValueObjectBehavior;
 
-final readonly class TransactionId implements ValueObject
+final readonly class Amount implements ValueObject
 {
     use ValueObjectBehavior;
 
-    public function __construct(public string $value)
+    public function __construct(public int $cents, public string $currency)
     {
     }
 }
+
+$amount = new Amount(cents: 1050, currency: 'BRL');
+
+$amount->equals(other: new Amount(cents: 1050, currency: 'BRL')); # true
+$amount->equals(other: new Amount(cents: 1050, currency: 'USD')); # false
 ```
 
-### Comparing with equals
+Two value objects are equal when they have the same class and all their properties are equal. Private properties and the
+ones of parent classes count too.
 
-The `equals` method compares two VOs structurally and recursively. Two VOs are equal when they share the same
-concrete class and every paired property is equal.
+### Hashing
+
+`hashCode()` returns the same text for equal value objects, which makes it a good array key to index or deduplicate
+them.
 
 ```php
 <?php
@@ -76,116 +74,48 @@ declare(strict_types=1);
 use TinyBlocks\Vo\ValueObject;
 use TinyBlocks\Vo\ValueObjectBehavior;
 
-final readonly class TransactionId implements ValueObject
+final readonly class Amount implements ValueObject
 {
     use ValueObjectBehavior;
 
-    public function __construct(public string $value)
+    public function __construct(public int $cents, public string $currency)
     {
     }
 }
 
-$transactionId = new TransactionId(value: 'e6e2442f-3bd8-421f-9ac2-f9e26ac4abd2');
-$otherTransactionId = new TransactionId(value: 'e6e2442f-3bd8-421f-9ac2-f9e26ac4abd2');
+$unique = [];
 
-# true
-$transactionId->equals(other: $otherTransactionId);
+foreach ([10, 20, 10] as $cents) {
+    $amount = new Amount(cents: $cents, currency: 'BRL');
+    $unique[$amount->hashCode()] = $amount;
+}
+
+count($unique); # 2
 ```
 
-Equality is strict: two VOs of different classes with the same property values are **not** considered equal, even
-when their shapes match. An instance is always equal to itself.
+Do not store the hash. It is only guaranteed to be the same within one process.
 
-### Hashing with hashCode
+### How each property is compared
 
-The `hashCode` method returns a deterministic hash derived from the VO's structural state. The contract pairs with
-`equals`: when `$a->equals($b)` holds, `$a->hashCode() === $b->hashCode()` also holds. Repeated calls on the same
-instance return the same hash within a single process. Hashing takes time proportional to the size of the state.
+Properties are compared recursively, and `hashCode()` follows the same rules as `equals()`.
 
-```php
-<?php
+| Property                                            | Equal when                                                            |
+|-----------------------------------------------------|-----------------------------------------------------------------------|
+| Scalar or `null`                                    | Identical with `===`.                                                 |
+| Array                                               | Same keys in the same order, with equal values.                       |
+| Enum                                                | Same case.                                                            |
+| `ValueObject`                                       | Its own `equals()` says so.                                           |
+| Object with public `equals()` and `hashCode()`      | Same class, and its own `equals()` says so.                           |
+| Date (`DateTimeInterface`)                          | Same class, same moment up to the microsecond, and same timezone.     |
+| Any other object, such as `stdClass`, or a resource | Same instance. Two instances with the same content are **not** equal. |
 
-declare(strict_types=1);
+A native class keeps some of its content outside its properties, such as the elements of an `ArrayObject`. Hold it in a
+property instead of extending it, because `equals()` does not see that content. The native dates have no such limit.
 
-use TinyBlocks\Vo\ValueObject;
-use TinyBlocks\Vo\ValueObjectBehavior;
+### Comparing in another way
 
-final readonly class TransactionId implements ValueObject
-{
-    use ValueObjectBehavior;
-
-    public function __construct(public string $value)
-    {
-    }
-}
-
-$transactionId = new TransactionId(value: 'e6e2442f-3bd8-421f-9ac2-f9e26ac4abd2');
-$otherTransactionId = new TransactionId(value: 'e6e2442f-3bd8-421f-9ac2-f9e26ac4abd2');
-
-# true
-$transactionId->hashCode() === $otherTransactionId->hashCode();
-```
-
-### Behavior with nested types
-
-Comparison and hashing traverse properties recursively. The behavior for each property kind follows the table below,
-and `hashCode` always follows the same rule as `equals`.
-
-| Property kind                                            | Compared by                                                                        |
-|----------------------------------------------------------|------------------------------------------------------------------------------------|
-| Scalars (`bool`, `int`, ...) and `null`                  | Strict value (`===`). `0.0` and `-0.0` are equal and share the same hash.          |
-| Arrays                                                   | Same keys in the same order, with values compared recursively.                     |
-| `BackedEnum` and `UnitEnum`                              | Case.                                                                              |
-| Nested `ValueObject`                                     | Its own `equals` and `hashCode`, including when the class overrides them.          |
-| Objects that declare public `equals` and `hashCode`      | Those two methods, when both sides have the same class.                            |
-| Dates (`DateTimeInterface`)                              | Same class, same moment up to the microsecond, and same timezone.                  |
-| Other objects (`Closure`, `stdClass`, ...) and resources | Instance identity. Distinct instances with the same state are **not** equal.       |
-
-An object that is not a `ValueObject` is compared through its own methods when `equals` takes one required argument
-that accepts the object's own class, and `hashCode` takes none. Otherwise it is compared by instance identity.
-
-```php
-<?php
-
-declare(strict_types=1);
-
-use TinyBlocks\Vo\ValueObject;
-use TinyBlocks\Vo\ValueObjectBehavior;
-
-final readonly class Weight
-{
-    public function __construct(private int $grams)
-    {
-    }
-
-    public function equals(Weight $other): bool
-    {
-        return $other->grams === $this->grams;
-    }
-
-    public function hashCode(): string
-    {
-        return (string) $this->grams;
-    }
-}
-
-final readonly class Parcel implements ValueObject
-{
-    use ValueObjectBehavior;
-
-    public function __construct(private Weight $weight, private DateTimeImmutable $postedAt)
-    {
-    }
-}
-
-$parcel = new Parcel(weight: new Weight(grams: 500), postedAt: new DateTimeImmutable('2026-01-01T10:00:00+00:00'));
-$otherParcel = new Parcel(weight: new Weight(grams: 500), postedAt: new DateTimeImmutable('2026-01-01T10:00:00+00:00'));
-
-# true
-$parcel->equals(other: $otherParcel);
-```
-
-When a property must be compared in another way, for example a date by its moment alone, wrap it in a dedicated Value
-Object that holds only the state that matters:
+When a property must follow another rule, wrap it in a value object that holds only what matters. This one makes two
+dates equal when they are the same moment, whatever the timezone.
 
 ```php
 <?php
@@ -199,62 +129,32 @@ final readonly class Moment implements ValueObject
 {
     use ValueObjectBehavior;
 
-    private function __construct(public string $iso8601)
+    private function __construct(public string $value)
     {
     }
 
     public static function from(DateTimeImmutable $instant): Moment
     {
-        $utc = $instant->setTimezone(new DateTimeZone('UTC'));
-
-        return new Moment(iso8601: $utc->format('Y-m-d\TH:i:s.uP'));
+        return new Moment(value: $instant->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.u'));
     }
 }
 
 $moment = Moment::from(instant: new DateTimeImmutable('2026-01-01T10:00:00+00:00'));
-$otherMoment = Moment::from(instant: new DateTimeImmutable('2026-01-01T07:00:00-03:00'));
 
-# true
-$moment->equals(other: $otherMoment);
+$moment->equals(other: Moment::from(instant: new DateTimeImmutable('2026-01-01T07:00:00-03:00'))); # true
 ```
 
 ## FAQ
 
-### 01. Why does `readonly class` matter?
+### 01. Why are two dates with the same moment different?
 
-Declaring a VO as `readonly class` makes immutability a language-level guarantee: the PHP runtime rejects any
-attempt to mutate properties after construction, without requiring additional runtime checks. This is the
-recommended form for all new VOs.
-
-### 02. How is equality determined?
-
-Two VOs are equal when they share the same concrete class and every paired property is equal. The comparison is
-recursive, and [Behavior with nested types](#behavior-with-nested-types) lists the rule for each kind of property.
-
-### 03. Is the hash stable across versions?
-
-The hash is deterministic within a single process and consistent with `equals`: equal objects share the same hash.
-Stability across library versions is not guaranteed and should not be relied upon for persistence.
-
-### 04. Why does the timezone count when two dates are compared?
-
-Equal values must be interchangeable. Two dates that point to the same moment in different timezones print different
-text, and calendar operations such as adding a month may give different moments, so one cannot replace the other.
-The name of the timezone is what counts, so `UTC` and `+00:00` are different too. Wrap the date in a dedicated Value
-Object, as shown in [Behavior with nested types](#behavior-with-nested-types), when only the moment matters.
-
-A subclass of the native dates that adds state of its own must declare `equals` and `hashCode` for that state to count.
-
-### 05. What happens to an object without equality?
-
-It is compared by instance identity, because the library cannot know which part of its state matters. Its hash is a
-random token bound to that instance. The token never changes while the instance is alive and is never given to another
-object, so two different objects never look equal. A Value Object that holds such an object has a different hash in
-each process.
+Because the timezone counts, and it counts by name, so `UTC` and `+00:00` are different too. Two dates in different
+timezones print different text and may give different results when a month is added. Use the `Moment` of
+[Comparing in another way](#comparing-in-another-way) when only the moment matters.
 
 ## License
 
-Value Object is licensed under [MIT](LICENSE).
+**Value Object** is licensed under [MIT](LICENSE).
 
 ## Contributing
 

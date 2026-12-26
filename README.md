@@ -5,10 +5,17 @@
 * [Overview](#overview)
 * [Installation](#installation)
 * [How to use](#how-to-use)
-    + [Declaring a value object](#declaring-a-value-object)
-    + [Hashing](#hashing)
-    + [How each property is compared](#how-each-property-is-compared)
-    + [Comparing in another way](#comparing-in-another-way)
+    + [Declaring](#declaring)
+        - [Immutability](#immutability)
+        - [Compared properties](#compared-properties)
+        - [Extending a native class](#extending-a-native-class)
+    + [Comparing](#comparing)
+        - [equals](#equals)
+        - [hashCode](#hashcode)
+    + [Property rules](#property-rules)
+        - [Property types](#property-types)
+        - [Own equality](#own-equality)
+        - [Custom rules](#custom-rules)
 * [FAQ](#faq)
 * [License](#license)
 * [Contributing](#contributing)
@@ -16,11 +23,11 @@
 ## Overview
 
 A [value object](https://martinfowler.com/bliki/ValueObject.html) is a type identified only by its values, such as an
-amount or an address. Two instances with the same values are the same thing, while PHP compares objects either by
-instance or with loose rules.
+amount or an address. Two instances with the same values are the same thing, while an entity stays distinct because of
+its identifier. PHP compares objects either by instance or with loose rules.
 
-The library gives the `ValueObject` interface, with `equals()` and `hashCode()`, and the `ValueObjectBehavior` trait,
-which implements both by comparing every property.
+The library gives the `ValueObject` interface, with `equals` and `hashCode`, and the `ValueObjectBehavior` trait, which
+implements both by comparing every property.
 
 ## Installation
 
@@ -30,10 +37,7 @@ composer require tiny-blocks/value-object
 
 ## How to use
 
-### Declaring a value object
-
-Implement `ValueObject` and use `ValueObjectBehavior`. Declare the class as `readonly`, so PHP refuses any change after
-construction.
+Implement `ValueObject` and use `ValueObjectBehavior` in the class.
 
 ```php
 <?php
@@ -58,13 +62,70 @@ $amount->equals(other: new Amount(cents: 1050, currency: 'BRL')); # true
 $amount->equals(other: new Amount(cents: 1050, currency: 'USD')); # false
 ```
 
-Two value objects are equal when they have the same class and all their properties are equal. Private properties and the
-ones of parent classes count too.
+The short examples below use this `Amount` class.
 
-### Hashing
+### Declaring
 
-`hashCode()` returns the same text for equal value objects, which makes it a good array key to index or deduplicate
-them.
+#### Immutability
+
+Declare the class as `readonly`, so PHP refuses any change after construction. In a class that can change, the hash
+changes too, and an entry stored under it is lost.
+
+#### Compared properties
+
+Every property counts, whatever its visibility. This includes the private properties of parent classes. A static
+property does not count, and a property with a `get` hook counts by the value that the hook returns.
+
+#### Extending a native class
+
+A value object that extends a native date is compared by its moment and timezone as well. The content that other native
+classes keep outside their properties, such as the elements of an `ArrayObject`, is not seen. Hold such an object in a
+property instead of extending its class.
+
+### Comparing
+
+#### equals
+
+Tells whether two value objects have the same class and equal properties, by the rules of
+[Property types](#property-types).
+
+```php
+$amount = new Amount(cents: 1050, currency: 'BRL');
+$amount->equals(other: new Amount(cents: 1050, currency: 'brl')); # false
+```
+
+#### hashCode
+
+Returns the same text for equal value objects. Use it as an array key, to find one or to remove repeated ones.
+
+```php
+$amount = new Amount(cents: 1050, currency: 'BRL');
+$prices = [$amount->hashCode() => 'pear'];
+$prices[new Amount(cents: 1050, currency: 'BRL')->hashCode()]; # pear
+```
+
+Do not store the hash. It is only guaranteed to be the same within one process.
+
+### Property rules
+
+#### Property types
+
+Properties are compared recursively, and `hashCode` follows the same rules as `equals`.
+
+| Property                                  | Equal when                                                        |
+|-------------------------------------------|-------------------------------------------------------------------|
+| Scalar or `null`                          | Identical with `===`.                                             |
+| Array                                     | Same keys in the same order, with equal values.                   |
+| Enum                                      | Same case.                                                        |
+| `ValueObject`                             | Its own `equals` says so.                                         |
+| Object with [own equality](#own-equality) | Same class, and its own `equals` says so.                         |
+| Date (`DateTimeInterface`)                | Same class, same moment up to the microsecond, and same timezone. |
+| Any other object, or a resource           | Same instance. The same content is **not** enough.                |
+
+#### Own equality
+
+An object that is not a `ValueObject` is compared through its own methods when both are public, `equals` has one
+required argument that accepts the class of the object, and `hashCode` has none. Otherwise it is compared by instance.
 
 ```php
 <?php
@@ -74,45 +135,40 @@ declare(strict_types=1);
 use TinyBlocks\Vo\ValueObject;
 use TinyBlocks\Vo\ValueObjectBehavior;
 
-final readonly class Amount implements ValueObject
+final readonly class Weight
+{
+    public function __construct(private int $grams)
+    {
+    }
+
+    public function equals(Weight $other): bool
+    {
+        return $other->grams === $this->grams;
+    }
+
+    public function hashCode(): string
+    {
+        return (string)$this->grams;
+    }
+}
+
+final readonly class Parcel implements ValueObject
 {
     use ValueObjectBehavior;
 
-    public function __construct(public int $cents, public string $currency)
+    public function __construct(private Weight $weight)
     {
     }
 }
 
-$unique = [];
+$parcel = new Parcel(weight: new Weight(grams: 500));
 
-foreach ([10, 20, 10] as $cents) {
-    $amount = new Amount(cents: $cents, currency: 'BRL');
-    $unique[$amount->hashCode()] = $amount;
-}
-
-count($unique); # 2
+$parcel->equals(other: new Parcel(weight: new Weight(grams: 500))); # true
 ```
 
-Do not store the hash. It is only guaranteed to be the same within one process.
+A class that extends a native date and adds properties needs these two methods, or the added properties do not count.
 
-### How each property is compared
-
-Properties are compared recursively, and `hashCode()` follows the same rules as `equals()`.
-
-| Property                                            | Equal when                                                            |
-|-----------------------------------------------------|-----------------------------------------------------------------------|
-| Scalar or `null`                                    | Identical with `===`.                                                 |
-| Array                                               | Same keys in the same order, with equal values.                       |
-| Enum                                                | Same case.                                                            |
-| `ValueObject`                                       | Its own `equals()` says so.                                           |
-| Object with public `equals()` and `hashCode()`      | Same class, and its own `equals()` says so.                           |
-| Date (`DateTimeInterface`)                          | Same class, same moment up to the microsecond, and same timezone.     |
-| Any other object, such as `stdClass`, or a resource | Same instance. Two instances with the same content are **not** equal. |
-
-A native class keeps some of its content outside its properties, such as the elements of an `ArrayObject`. Hold it in a
-property instead of extending it, because `equals()` does not see that content. The native dates have no such limit.
-
-### Comparing in another way
+#### Custom rules
 
 When a property must follow another rule, wrap it in a value object that holds only what matters. This one makes two
 dates equal when they are the same moment, whatever the timezone.
@@ -149,8 +205,13 @@ $moment->equals(other: Moment::from(instant: new DateTimeImmutable('2026-01-01T0
 ### 01. Why are two dates with the same moment different?
 
 Because the timezone counts, and it counts by name, so `UTC` and `+00:00` are different too. Two dates in different
-timezones print different text and may give different results when a month is added. Use the `Moment` of
-[Comparing in another way](#comparing-in-another-way) when only the moment matters.
+timezones print different text and may give different results when a month is added, so one cannot replace the other.
+When only the moment matters, use the `Moment` of [Custom rules](#custom-rules).
+
+### 02. Why are two objects with the same content different?
+
+The library cannot know which part of a plain object matters, so it compares the instance. A value object that holds one
+has a different hash in each process. Give the object `equals` and `hashCode`, or wrap what matters in a value object.
 
 ## License
 

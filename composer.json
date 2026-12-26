@@ -4,13 +4,16 @@
     "license": "MIT",
     "type": "library",
     "keywords": [
-        "vo",
         "ddd",
-        "immutable",
+        "php",
         "hash-code",
+        "immutable",
+        "open-source",
         "tiny-blocks",
+        "immutability",
         "value-object",
-        "structural-equality"
+        "structural-equality",
+        "domain-driven-design"
     ],
     "authors": [
         {

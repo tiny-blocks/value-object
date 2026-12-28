@@ -2,11 +2,14 @@
 
 declare(strict_types=1);
 
-namespace TinyBlocks\Vo\Unit;
+namespace Test\TinyBlocks\Vo\Unit;
 
+use BcMath\Number;
 use Countable;
+use DateInterval;
 use DateTime;
 use DateTimeImmutable;
+use DateTimeZone;
 use Override;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -14,31 +17,40 @@ use ReflectionClass;
 use ReflectionProperty;
 use stdClass;
 use Stringable;
+use Test\TinyBlocks\Vo\Models\Article;
+use Test\TinyBlocks\Vo\Models\Balance;
+use Test\TinyBlocks\Vo\Models\BillingEmail;
+use Test\TinyBlocks\Vo\Models\BusinessDay;
+use Test\TinyBlocks\Vo\Models\CalendarDay;
+use Test\TinyBlocks\Vo\Models\Comparable;
+use Test\TinyBlocks\Vo\Models\Coordinate;
+use Test\TinyBlocks\Vo\Models\Currency;
+use Test\TinyBlocks\Vo\Models\Distance;
+use Test\TinyBlocks\Vo\Models\Draft;
+use Test\TinyBlocks\Vo\Models\DueDate;
+use Test\TinyBlocks\Vo\Models\EmailAddress;
+use Test\TinyBlocks\Vo\Models\Invoice;
+use Test\TinyBlocks\Vo\Models\Labels;
+use Test\TinyBlocks\Vo\Models\MixedVisibilityProfile;
+use Test\TinyBlocks\Vo\Models\Money;
+use Test\TinyBlocks\Vo\Models\Nickname;
+use Test\TinyBlocks\Vo\Models\Order;
+use Test\TinyBlocks\Vo\Models\Passport;
+use Test\TinyBlocks\Vo\Models\Period;
+use Test\TinyBlocks\Vo\Models\Point;
+use Test\TinyBlocks\Vo\Models\Priority;
+use Test\TinyBlocks\Vo\Models\PrivateMoney;
+use Test\TinyBlocks\Vo\Models\Profile;
+use Test\TinyBlocks\Vo\Models\PromotionCode;
+use Test\TinyBlocks\Vo\Models\Rating;
+use Test\TinyBlocks\Vo\Models\Severity;
+use Test\TinyBlocks\Vo\Models\ShortDate;
+use Test\TinyBlocks\Vo\Models\VoucherCode;
+use Test\TinyBlocks\Vo\Models\Weight;
+use TinyBlocks\Vo\Internal\ClassLayout;
 use TinyBlocks\Vo\Internal\EqualityContract;
-use TinyBlocks\Vo\Internal\ObjectState;
-use TinyBlocks\Vo\Models\BillingEmail;
-use TinyBlocks\Vo\Models\Comparable;
-use TinyBlocks\Vo\Models\Coordinate;
-use TinyBlocks\Vo\Models\Currency;
-use TinyBlocks\Vo\Models\Distance;
-use TinyBlocks\Vo\Models\Draft;
-use TinyBlocks\Vo\Models\DueDate;
-use TinyBlocks\Vo\Models\EmailAddress;
-use TinyBlocks\Vo\Models\Invoice;
-use TinyBlocks\Vo\Models\MixedVisibilityProfile;
-use TinyBlocks\Vo\Models\Money;
-use TinyBlocks\Vo\Models\Nickname;
-use TinyBlocks\Vo\Models\Order;
-use TinyBlocks\Vo\Models\Passport;
-use TinyBlocks\Vo\Models\Period;
-use TinyBlocks\Vo\Models\Point;
-use TinyBlocks\Vo\Models\Priority;
-use TinyBlocks\Vo\Models\PrivateMoney;
-use TinyBlocks\Vo\Models\Profile;
-use TinyBlocks\Vo\Models\PromotionCode;
-use TinyBlocks\Vo\Models\Rating;
-use TinyBlocks\Vo\Models\VoucherCode;
-use TinyBlocks\Vo\Models\Weight;
+use Uri\Rfc3986\Uri;
+use Uri\WhatWg\Url;
 
 final class ValueObjectBehaviorEqualsTest extends TestCase
 {
@@ -106,6 +118,21 @@ final class ValueObjectBehaviorEqualsTest extends TestCase
 
         /** @And another Point at the origin, reached through negative zero */
         $right = new Point(latitude: -0.0, longitude: 0.0);
+
+        /** @When comparing both instances */
+        $areEqual = $left->equals(other: $right);
+
+        /** @Then the result is true */
+        self::assertTrue($areEqual);
+    }
+
+    public function testEqualsWhenDateDeclaresItsOwnEqualityThenItIsUsed(): void
+    {
+        /** @Given an Order holding a BusinessDay, a native date whose own equality ignores the hour */
+        $left = new Order(items: [new BusinessDay('2026-01-05T09:00:00+00:00')], number: 1);
+
+        /** @And another Order holding the same day at another hour */
+        $right = new Order(items: [new BusinessDay('2026-01-05T17:00:00+00:00')], number: 1);
 
         /** @When comparing both instances */
         $areEqual = $left->equals(other: $right);
@@ -211,6 +238,21 @@ final class ValueObjectBehaviorEqualsTest extends TestCase
         self::assertFalse($areEqual);
     }
 
+    public function testEqualsWhenEnumIsAValueObjectThenItsOwnEqualityDecides(): void
+    {
+        /** @Given an Order holding a case of an enum that is a Value Object */
+        $left = new Order(items: [Severity::INFO], number: 1);
+
+        /** @And another Order holding a case that the enum takes as equal */
+        $right = new Order(items: [Severity::NOTICE], number: 1);
+
+        /** @When comparing both instances */
+        $areEqual = $left->equals(other: $right);
+
+        /** @Then the result is true */
+        self::assertTrue($areEqual);
+    }
+
     public function testEqualsWhenInheritedReadHookValuesMatchThenReturnsTrue(): void
     {
         /** @Given a BillingEmail whose get hook is private to the parent class */
@@ -264,6 +306,22 @@ final class ValueObjectBehaviorEqualsTest extends TestCase
         self::assertTrue($areEqual);
     }
 
+    #[DataProvider('nativeValuesDataProvider')]
+    public function testEqualsWhenNativeValuesShareTheirContentThenReturnsTrue(object $left, object $right): void
+    {
+        /** @Given an Order holding a native value */
+        $order = new Order(items: [$left], number: 1);
+
+        /** @And another Order holding a distinct instance with the same content */
+        $otherOrder = new Order(items: [$right], number: 1);
+
+        /** @When comparing both orders */
+        $areEqual = $order->equals(other: $otherOrder);
+
+        /** @Then the result is true */
+        self::assertTrue($areEqual);
+    }
+
     public function testEqualsWhenNestedEqualityRenamesItsArgumentThenItIsUsed(): void
     {
         /** @Given an Order holding a Nickname, whose equals names its argument differently */
@@ -309,10 +367,29 @@ final class ValueObjectBehaviorEqualsTest extends TestCase
         self::assertFalse($areEqual);
     }
 
+    public function testEqualsWhenClassExtendsNativeValueThenComparesByIdentity(): void
+    {
+        /** @Given a timezone of a class that extends the native one */
+        $timezone = new class ('UTC') extends DateTimeZone {
+        };
+
+        /** @And an Order holding that timezone */
+        $left = new Order(items: [$timezone], number: 1);
+
+        /** @And another Order holding a copy of that timezone */
+        $right = new Order(items: [clone $timezone], number: 1);
+
+        /** @When comparing both orders */
+        $areEqual = $left->equals(other: $right);
+
+        /** @Then the result is false */
+        self::assertFalse($areEqual);
+    }
+
     public function testEqualsWhenClassWasAlreadyInspectedThenItsLayoutIsReused(): void
     {
         /** @Given the layouts kept per class */
-        $layouts = new ReflectionProperty(ObjectState::class, 'layouts');
+        $layouts = new ReflectionProperty(ClassLayout::class, 'layouts');
 
         /** @And a comparison that inspects the Point class */
         new Point(latitude: 1.0, longitude: 2.0)->equals(other: new Point(latitude: 1.0, longitude: 2.0));
@@ -352,6 +429,21 @@ final class ValueObjectBehaviorEqualsTest extends TestCase
 
         /** @And another Profile carrying a nickname */
         $right = new Profile(name: 'Ada', nickname: 'Lovelace');
+
+        /** @When comparing both instances */
+        $areEqual = $left->equals(other: $right);
+
+        /** @Then the result is false */
+        self::assertFalse($areEqual);
+    }
+
+    public function testEqualsWhenDateOverridesItsFormatThenTheMomentStillCounts(): void
+    {
+        /** @Given an Order holding a ShortDate, a native date that always formats itself without the hour */
+        $left = new Order(items: [new ShortDate('2026-01-05T09:00:00+00:00')], number: 1);
+
+        /** @And another Order holding a ShortDate on the same day at another hour */
+        $right = new Order(items: [new ShortDate('2026-01-05T17:00:00+00:00')], number: 1);
 
         /** @When comparing both instances */
         $areEqual = $left->equals(other: $right);
@@ -413,6 +505,21 @@ final class ValueObjectBehaviorEqualsTest extends TestCase
 
         /** @And another PrivateMoney instance with identical state */
         $right = new PrivateMoney(amount: 100, currency: Currency::BRL);
+
+        /** @When comparing both instances */
+        $areEqual = $left->equals(other: $right);
+
+        /** @Then the result is true */
+        self::assertTrue($areEqual);
+    }
+
+    public function testEqualsWhenVirtualPropertyBuildsItsOwnTypeThenReturnsTrue(): void
+    {
+        /** @Given a Balance whose virtual property builds another Balance on each read */
+        $left = new Balance(cents: 100);
+
+        /** @And another Balance of the same amount */
+        $right = new Balance(cents: 100);
 
         /** @When comparing both instances */
         $areEqual = $left->equals(other: $right);
@@ -552,6 +659,21 @@ final class ValueObjectBehaviorEqualsTest extends TestCase
         self::assertTrue($areEqual);
     }
 
+    public function testEqualsWhenDateHasVirtualPropertyOfItsOwnTypeThenReturnsTrue(): void
+    {
+        /** @Given a CalendarDay, a native date whose virtual property builds another CalendarDay */
+        $left = new CalendarDay('2026-01-10T00:00:00+00:00');
+
+        /** @And another CalendarDay on the same day */
+        $right = new CalendarDay('2026-01-10T00:00:00+00:00');
+
+        /** @When comparing both instances */
+        $areEqual = $left->equals(other: $right);
+
+        /** @Then the result is true */
+        self::assertTrue($areEqual);
+    }
+
     public function testEqualsWhenEnumDeclaresItsOwnEqualityThenTheCaseStillDecides(): void
     {
         /** @Given an Order holding the low case of an enum whose equals accepts neighboring cases */
@@ -565,6 +687,24 @@ final class ValueObjectBehaviorEqualsTest extends TestCase
 
         /** @Then the result is false */
         self::assertFalse($areEqual);
+    }
+
+    public function testEqualsWhenHookFillsItsPropertyThenAnEarlierReadChangesNothing(): void
+    {
+        /** @Given an Article whose language is filled on the first read */
+        $left = new Article(title: 'Terms');
+
+        /** @And a first hash of that Article, which reads the language */
+        $left->hashCode();
+
+        /** @And another Article with the same title, whose language was never read */
+        $right = new Article(title: 'Terms');
+
+        /** @When comparing both instances */
+        $areEqual = $left->equals(other: $right);
+
+        /** @Then the result is true */
+        self::assertTrue($areEqual);
     }
 
     public function testEqualsWhenPlainObjectIsSharedBesideEqualValuesThenReturnsTrue(): void
@@ -765,6 +905,21 @@ final class ValueObjectBehaviorEqualsTest extends TestCase
         self::assertTrue($areEqual);
     }
 
+    public function testEqualsWhenVirtualPropertyExposesContentOfNativeClassThenItCounts(): void
+    {
+        /** @Given Labels, whose virtual property exposes what the native parent class keeps hidden */
+        $left = new Labels(['new']);
+
+        /** @And other Labels with a different text */
+        $right = new Labels(['used']);
+
+        /** @When comparing both instances */
+        $areEqual = $left->equals(other: $right);
+
+        /** @Then the result is false */
+        self::assertFalse($areEqual);
+    }
+
     public function testEqualsWhenScalarArraysShareSameElementsInSameOrderThenReturnsTrue(): void
     {
         /** @Given an Order with a list of scalar items */
@@ -823,6 +978,21 @@ final class ValueObjectBehaviorEqualsTest extends TestCase
 
         /** @Then the result is true */
         self::assertTrue($areEqual);
+    }
+
+    public function testEqualsWhenNestedValueObjectExtendsNativeDateThenItsOwnPropertiesCount(): void
+    {
+        /** @Given an Order holding a DueDate, which is both a Value Object and a native date */
+        $left = new Order(items: [new DueDate(moment: '2026-01-10T00:00:00+00:00', reason: 'rent')], number: 1);
+
+        /** @And another Order holding a DueDate on the same day with a different reason */
+        $right = new Order(items: [new DueDate(moment: '2026-01-10T00:00:00+00:00', reason: 'taxes')], number: 1);
+
+        /** @When comparing both instances */
+        $areEqual = $left->equals(other: $right);
+
+        /** @Then the result is false */
+        self::assertFalse($areEqual);
     }
 
     public function testEqualsWhenNestedValueObjectDefinesItsOwnEqualityThenThatEqualityDecides(): void
@@ -901,6 +1071,17 @@ final class ValueObjectBehaviorEqualsTest extends TestCase
 
         /** @Then the result is true */
         self::assertTrue($areEqual);
+    }
+
+    public static function nativeValuesDataProvider(): array
+    {
+        return [
+            'URI'      => [new Uri('https://example.com/a'), new Uri('https://example.com/a')],
+            'URL'      => [new Url('https://example.com/a'), new Url('https://example.com/a')],
+            'Number'   => [new Number('1.50'), new Number('1.50')],
+            'Interval' => [new DateInterval('P1DT2H'), new DateInterval('P1DT2H')],
+            'Timezone' => [new DateTimeZone('America/Sao_Paulo'), new DateTimeZone('America/Sao_Paulo')]
+        ];
     }
 
     public static function comparableElementsDataProvider(): array
@@ -984,6 +1165,11 @@ final class ValueObjectBehaviorEqualsTest extends TestCase
             'Object and array'              => [new stdClass(), []],
             'Integer and float'             => [1, 1.0],
             'Null and false'                => [null, false],
+            'Two URIs'                      => [new Uri('https://example.com/a'), new Uri('https://example.com/b')],
+            'Two URLs'                      => [new Url('https://example.com/a'), new Url('https://example.com/b')],
+            'Two intervals'                 => [new DateInterval('P1D'), new DateInterval('P2D')],
+            'Two timezones'                 => [new DateTimeZone('UTC'), new DateTimeZone('+00:00')],
+            'Two scales of a number'        => [new Number('1.50'), new Number('1.5')],
             'Weight and distance'           => [new Weight(grams: 1), new Distance(meters: 1)],
             'Value object and plain object' => [new Point(latitude: 1.0, longitude: 1.0), new stdClass()],
             'Plain object and value object' => [new stdClass(), new Point(latitude: 1.0, longitude: 1.0)]

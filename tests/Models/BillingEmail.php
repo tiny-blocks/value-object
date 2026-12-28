@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace TinyBlocks\Vo\Models;
+namespace Test\TinyBlocks\Vo\Models;
 
 final class BillingEmail extends EmailAddress
 {

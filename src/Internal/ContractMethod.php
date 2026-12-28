@@ -17,8 +17,12 @@ final readonly class ContractMethod
     {
     }
 
-    public function admits(object $subject): bool
+    public function accepts(object $subject): bool
     {
+        if (!$this->requires(arguments: 1)) {
+            return false;
+        }
+
         $declared = $this->method->getParameters()[0]->getType();
         $accepted = $declared instanceof ReflectionUnionType ? $declared->getTypes() : [$declared];
 

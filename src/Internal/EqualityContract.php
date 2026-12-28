@@ -11,12 +11,15 @@ final class EqualityContract
     /** @var array<class-string, bool> */
     private static array $classes = [];
 
+    private function __construct()
+    {
+    }
+
     public static function isDeclaredBy(object $subject): bool
     {
         return EqualityContract::$classes[$subject::class] ??= method_exists($subject, 'equals')
             && method_exists($subject, 'hashCode')
             && new ContractMethod(method: new ReflectionMethod($subject, 'hashCode'))->requires(arguments: 0)
-            && new ContractMethod(method: new ReflectionMethod($subject, 'equals'))->requires(arguments: 1)
-            && new ContractMethod(method: new ReflectionMethod($subject, 'equals'))->admits(subject: $subject);
+            && new ContractMethod(method: new ReflectionMethod($subject, 'equals'))->accepts(subject: $subject);
     }
 }

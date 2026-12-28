@@ -74,13 +74,14 @@ changes too, and an entry stored under it is lost.
 #### Compared properties
 
 Every property counts, whatever its visibility. This includes the private properties of parent classes. A static
-property does not count, and a property with a `get` hook counts by the value that the hook returns.
+property does not count, and neither does a virtual property, which stores nothing. Any other property with a `get` hook
+counts by the value that the hook returns.
 
 #### Extending a native class
 
 A value object that extends a native date is compared by its moment and timezone as well. The content that other native
-classes keep outside their properties, such as the elements of an `ArrayObject`, is not seen. Hold such an object in a
-property instead of extending its class.
+classes keep outside their properties, such as the elements of an `ArrayObject`, is not seen, unless a virtual property
+returns it. Hold such an object in a property instead of extending its class.
 
 ### Comparing
 
@@ -96,7 +97,8 @@ $amount->equals(other: new Amount(cents: 1050, currency: 'brl')); # false
 
 #### hashCode
 
-Returns the same text for equal value objects. Use it as an array key, to find one or to remove repeated ones.
+Returns the same text for equal value objects. Use it as an array key, to find one or to remove repeated ones. Different
+value objects can have the same hash too, so confirm a match with `equals`.
 
 ```php
 $amount = new Amount(cents: 1050, currency: 'BRL');
@@ -120,6 +122,7 @@ Properties are compared recursively, and `hashCode` follows the same rules as `e
 | `ValueObject`                             | Its own `equals` says so.                                         |
 | Object with [own equality](#own-equality) | Same class, and its own `equals` says so.                         |
 | Date (`DateTimeInterface`)                | Same class, same moment up to the microsecond, and same timezone. |
+| Native number, timezone, interval, or URI | Same class and same content, so `1.50` is not `1.5`.              |
 | Any other object, or a resource           | Same instance. The same content is **not** enough.                |
 
 #### Own equality
@@ -204,9 +207,9 @@ $moment->equals(other: Moment::from(instant: new DateTimeImmutable('2026-01-01T0
 
 ### 01. Why are two dates with the same moment different?
 
-Because the timezone counts, and it counts by name, so `UTC` and `+00:00` are different too. Two dates in different
-timezones print different text and may give different results when a month is added, so one cannot replace the other.
-When only the moment matters, use the `Moment` of [Custom rules](#custom-rules).
+Because the timezone counts, and it counts by name, so `UTC`, `Z`, and `+00:00` are different too. Two dates in
+different timezones print different text and may give different results when a month is added, so one cannot replace the
+other. When only the moment matters, use the `Moment` of [Custom rules](#custom-rules).
 
 ### 02. Why are two objects with the same content different?
 

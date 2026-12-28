@@ -6,9 +6,13 @@ namespace TinyBlocks\Vo\Internal;
 
 use WeakMap;
 
-final readonly class ObjectIdentity
+final class ObjectIdentity
 {
     private const int TOKEN_LENGTH = 16;
+
+    private function __construct()
+    {
+    }
 
     public static function of(object $subject): string
     {

@@ -24,11 +24,12 @@ parameters:
         # Internal collaborators accept and return arrays with arbitrary value types by design.
         - identifier: missingType.iterableValue
           path: src/Internal
-        # Objects outside the library reach these calls only after their methods were inspected by reflection.
-        - identifier: method.notFound
-          paths:
-              - src/Internal/ObjectForm.php
-              - src/Internal/ObjectEquality.php
+        # Every object reaches these calls only after its kind was decided by its type and by the methods it declares.
+        - identifiers:
+              - argument.type
+              - method.notFound
+              - property.notFound
+          path: src/Internal/ObjectKind.php
         # Data providers return rows of arbitrary value types.
         - identifier: missingType.iterableValue
           path: tests/Unit

@@ -2,34 +2,46 @@
 
 declare(strict_types=1);
 
-namespace TinyBlocks\Vo\Unit;
+namespace Test\TinyBlocks\Vo\Unit;
 
+use BcMath\Number;
+use DateInterval;
 use DateTime;
 use DateTimeImmutable;
+use DateTimeZone;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 use stdClass;
-use TinyBlocks\Vo\Models\Coordinate;
-use TinyBlocks\Vo\Models\Currency;
-use TinyBlocks\Vo\Models\Distance;
-use TinyBlocks\Vo\Models\DueDate;
-use TinyBlocks\Vo\Models\EmailAddress;
-use TinyBlocks\Vo\Models\Invoice;
-use TinyBlocks\Vo\Models\MixedVisibilityProfile;
-use TinyBlocks\Vo\Models\Money;
-use TinyBlocks\Vo\Models\Order;
-use TinyBlocks\Vo\Models\Passport;
-use TinyBlocks\Vo\Models\Period;
-use TinyBlocks\Vo\Models\Point;
-use TinyBlocks\Vo\Models\Priority;
-use TinyBlocks\Vo\Models\PrivateMoney;
-use TinyBlocks\Vo\Models\Profile;
-use TinyBlocks\Vo\Models\PromotionCode;
-use TinyBlocks\Vo\Models\Rating;
-use TinyBlocks\Vo\Models\RegionalCurrency;
-use TinyBlocks\Vo\Models\VoucherCode;
-use TinyBlocks\Vo\Models\Weight;
+use Test\TinyBlocks\Vo\Models\Article;
+use Test\TinyBlocks\Vo\Models\Balance;
+use Test\TinyBlocks\Vo\Models\BusinessDay;
+use Test\TinyBlocks\Vo\Models\Coordinate;
+use Test\TinyBlocks\Vo\Models\Currency;
+use Test\TinyBlocks\Vo\Models\Distance;
+use Test\TinyBlocks\Vo\Models\DueDate;
+use Test\TinyBlocks\Vo\Models\EmailAddress;
+use Test\TinyBlocks\Vo\Models\Invoice;
+use Test\TinyBlocks\Vo\Models\Labels;
+use Test\TinyBlocks\Vo\Models\MixedVisibilityProfile;
+use Test\TinyBlocks\Vo\Models\Money;
+use Test\TinyBlocks\Vo\Models\Order;
+use Test\TinyBlocks\Vo\Models\Passport;
+use Test\TinyBlocks\Vo\Models\Period;
+use Test\TinyBlocks\Vo\Models\Point;
+use Test\TinyBlocks\Vo\Models\Priority;
+use Test\TinyBlocks\Vo\Models\PrivateMoney;
+use Test\TinyBlocks\Vo\Models\Profile;
+use Test\TinyBlocks\Vo\Models\PromotionCode;
+use Test\TinyBlocks\Vo\Models\Rating;
+use Test\TinyBlocks\Vo\Models\RegionalCurrency;
+use Test\TinyBlocks\Vo\Models\Severity;
+use Test\TinyBlocks\Vo\Models\ShortDate;
+use Test\TinyBlocks\Vo\Models\Temperature;
+use Test\TinyBlocks\Vo\Models\VoucherCode;
+use Test\TinyBlocks\Vo\Models\Weight;
+use Uri\Rfc3986\Uri;
+use Uri\WhatWg\Url;
 
 final class ValueObjectBehaviorHashCodeTest extends TestCase
 {
@@ -129,6 +141,21 @@ final class ValueObjectBehaviorHashCodeTest extends TestCase
         self::assertTrue($haveSameHash);
     }
 
+    public function testHashCodeWhenEnumIsAValueObjectThenItsOwnHashIsUsed(): void
+    {
+        /** @Given an Order holding a case of an enum that is a Value Object */
+        $left = new Order(items: [Severity::INFO], number: 1);
+
+        /** @And another Order holding a case that the enum takes as equal */
+        $right = new Order(items: [Severity::NOTICE], number: 1);
+
+        /** @When checking whether both hashes match */
+        $haveSameHash = $left->hashCode() === $right->hashCode();
+
+        /** @Then the result is true */
+        self::assertTrue($haveSameHash);
+    }
+
     public function testHashCodeWhenPrivatePropertyDiffersThenHashesDiffer(): void
     {
         /** @Given a PrivateMoney instance for one hundred BRL */
@@ -177,6 +204,21 @@ final class ValueObjectBehaviorHashCodeTest extends TestCase
         self::assertTrue($haveSameHash);
     }
 
+    public function testHashCodeWhenDateDeclaresItsOwnEqualityThenHashesMatch(): void
+    {
+        /** @Given an Order holding a BusinessDay, a native date whose own equality ignores the hour */
+        $left = new Order(items: [new BusinessDay('2026-01-05T09:00:00+00:00')], number: 1);
+
+        /** @And another Order holding the same day at another hour */
+        $right = new Order(items: [new BusinessDay('2026-01-05T17:00:00+00:00')], number: 1);
+
+        /** @When checking whether both hashes match */
+        $haveSameHash = $left->hashCode() === $right->hashCode();
+
+        /** @Then the result is true */
+        self::assertTrue($haveSameHash);
+    }
+
     public function testHashCodeWhenScalarArrayElementDiffersThenHashesDiffer(): void
     {
         /** @Given an Order with a single scalar item */
@@ -190,6 +232,37 @@ final class ValueObjectBehaviorHashCodeTest extends TestCase
 
         /** @Then the result is true */
         self::assertTrue($haveDifferentHashes);
+    }
+
+    public function testHashCodeWhenOwnHashIsZeroOfOppositeSignsThenHashesMatch(): void
+    {
+        /** @Given an Order holding a Temperature, whose own hash is a float, at zero */
+        $left = new Order(items: [new Temperature(celsius: 0.0)], number: 1);
+
+        /** @And another Order holding a Temperature at negative zero */
+        $right = new Order(items: [new Temperature(celsius: -0.0)], number: 1);
+
+        /** @When checking whether both hashes match */
+        $haveSameHash = $left->hashCode() === $right->hashCode();
+
+        /** @Then the result is true */
+        self::assertTrue($haveSameHash);
+    }
+
+    #[DataProvider('nativeValuesDataProvider')]
+    public function testHashCodeWhenNativeValuesShareTheirContentThenHashesMatch(object $left, object $right): void
+    {
+        /** @Given an Order holding a native value */
+        $order = new Order(items: [$left], number: 1);
+
+        /** @And another Order holding a distinct instance with the same content */
+        $otherOrder = new Order(items: [$right], number: 1);
+
+        /** @When checking whether both hashes match */
+        $haveSameHash = $order->hashCode() === $otherOrder->hashCode();
+
+        /** @Then the result is true */
+        self::assertTrue($haveSameHash);
     }
 
     public function testHashCodeWhenNestedEqualitySpansTwoClassesThenHashesMatch(): void
@@ -237,6 +310,19 @@ final class ValueObjectBehaviorHashCodeTest extends TestCase
         self::assertTrue($haveDifferentHashes);
     }
 
+    public function testHashCodeWhenHookFillsItsPropertyThenHashesAreDeterministic(): void
+    {
+        /** @Given an Article whose language is filled on the first read */
+        $article = new Article(title: 'Terms');
+
+        /** @When invoked twice */
+        $first = $article->hashCode();
+        $second = $article->hashCode();
+
+        /** @Then both invocations return the same value */
+        self::assertSame($first, $second);
+    }
+
     public function testHashCodeWhenPrivatePropertiesShareSameStateThenHashesMatch(): void
     {
         /** @Given a PrivateMoney instance priced in BRL */
@@ -249,6 +335,21 @@ final class ValueObjectBehaviorHashCodeTest extends TestCase
         $haveSameHash = $left->hashCode() === $right->hashCode();
 
         /** @Then both hashes match */
+        self::assertTrue($haveSameHash);
+    }
+
+    public function testHashCodeWhenVirtualPropertyBuildsItsOwnTypeThenHashesMatch(): void
+    {
+        /** @Given a Balance whose virtual property builds another Balance on each read */
+        $left = new Balance(cents: 100);
+
+        /** @And another Balance of the same amount */
+        $right = new Balance(cents: 100);
+
+        /** @When checking whether both hashes match */
+        $haveSameHash = $left->hashCode() === $right->hashCode();
+
+        /** @Then the result is true */
         self::assertTrue($haveSameHash);
     }
 
@@ -492,6 +593,21 @@ final class ValueObjectBehaviorHashCodeTest extends TestCase
         self::assertTrue($haveDifferentHashes);
     }
 
+    public function testHashCodeWhenVirtualPropertyExposesContentOfNativeClassThenHashesDiffer(): void
+    {
+        /** @Given Labels, whose virtual property exposes what the native parent class keeps hidden */
+        $left = new Labels(['new']);
+
+        /** @And other Labels with a different text */
+        $right = new Labels(['used']);
+
+        /** @When checking whether both hashes differ */
+        $haveDifferentHashes = $left->hashCode() !== $right->hashCode();
+
+        /** @Then the result is true */
+        self::assertTrue($haveDifferentHashes);
+    }
+
     public function testHashCodeWhenAnotherInstanceIsCreatedThenStaticStateDoesNotChangeTheHash(): void
     {
         /** @Given a Rating, whose class counts its instances in a static property */
@@ -505,6 +621,21 @@ final class ValueObjectBehaviorHashCodeTest extends TestCase
 
         /** @Then both ratings share the hash taken before */
         self::assertSame([$hashCode, $hashCode], [$rating->hashCode(), $otherRating->hashCode()]);
+    }
+
+    public function testHashCodeWhenNestedValueObjectExtendsNativeDateThenItsOwnPropertiesCount(): void
+    {
+        /** @Given an Order holding a DueDate, which is both a Value Object and a native date */
+        $left = new Order(items: [new DueDate(moment: '2026-01-10T00:00:00+00:00', reason: 'rent')], number: 1);
+
+        /** @And another Order holding a DueDate on the same day with a different reason */
+        $right = new Order(items: [new DueDate(moment: '2026-01-10T00:00:00+00:00', reason: 'taxes')], number: 1);
+
+        /** @When checking whether both hashes differ */
+        $haveDifferentHashes = $left->hashCode() !== $right->hashCode();
+
+        /** @Then the result is true */
+        self::assertTrue($haveDifferentHashes);
     }
 
     public function testHashCodeWhenNestedValueObjectsAreDistinctInstancesWithSameStateThenHashesMatch(): void
@@ -537,6 +668,17 @@ final class ValueObjectBehaviorHashCodeTest extends TestCase
         self::assertTrue($haveSameHash);
     }
 
+    public static function nativeValuesDataProvider(): array
+    {
+        return [
+            'URI'      => [new Uri('https://example.com/a'), new Uri('https://example.com/a')],
+            'URL'      => [new Url('https://example.com/a'), new Url('https://example.com/a')],
+            'Number'   => [new Number('1.50'), new Number('1.50')],
+            'Interval' => [new DateInterval('P1DT2H'), new DateInterval('P1DT2H')],
+            'Timezone' => [new DateTimeZone('America/Sao_Paulo'), new DateTimeZone('America/Sao_Paulo')]
+        ];
+    }
+
     public static function distinctElementsDataProvider(): array
     {
         return [
@@ -562,6 +704,25 @@ final class ValueObjectBehaviorHashCodeTest extends TestCase
             ],
             'Enums that declare the same hash'       => [Priority::LOW, Priority::HIGH],
             'Enums that share a case name'           => [Currency::BRL, RegionalCurrency::BRL],
+            'URIs with different paths'              => [
+                new Uri('https://example.com/a'),
+                new Uri('https://example.com/b')
+            ],
+            'URLs with different paths'              => [
+                new Url('https://example.com/a'),
+                new Url('https://example.com/b')
+            ],
+            'URI and URL of the same text'           => [
+                new Uri('https://example.com/a'),
+                new Url('https://example.com/a')
+            ],
+            'Intervals of different lengths'         => [new DateInterval('P1D'), new DateInterval('P2D')],
+            'Timezones with different names'         => [new DateTimeZone('UTC'), new DateTimeZone('+00:00')],
+            'Numbers with different scales'          => [new Number('1.50'), new Number('1.5')],
+            'Dates that format themselves alike'     => [
+                new ShortDate('2026-01-05T09:00:00+00:00'),
+                new ShortDate('2026-01-05T17:00:00+00:00')
+            ],
             'Different weights'                      => [new Weight(grams: 1), new Weight(grams: 2)],
             'Weight and distance of the same number' => [new Weight(grams: 1), new Distance(meters: 1)],
             'Float and a code that spells its bytes' => [1.5, new PromotionCode(value: pack('E', 1.5))]

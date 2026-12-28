@@ -15,7 +15,9 @@ namespace TinyBlocks\Vo;
  *
  * <p><code>{@see ValueObjectBehavior}</code> implements both operations over the whole state of the instance:
  * every non-static property counts, whatever its visibility, including the private properties of parent
- * classes. A property with a <code>get</code> hook counts by the value that the hook returns.</p>
+ * classes. A property with a <code>get</code> hook counts by the value that the hook returns. A virtual property
+ * stores nothing and does not count, except in a class that extends a native class other than the native dates,
+ * where it may be the only view of the content that the native class keeps hidden.</p>
  *
  * @see http://martinfowler.com/bliki/ValueObject.html
  */
@@ -37,6 +39,9 @@ interface ValueObject
      * <li>Dates compare by class, moment (up to the microsecond) and timezone. State added by a subclass of the
      * native dates counts only when that subclass declares its own <code>equals</code> and
      * <code>hashCode</code>.</li>
+     * <li>Native numbers (<code>BcMath\Number</code>), timezones, intervals and URIs (<code>Uri\Rfc3986\Uri</code>
+     * and <code>Uri\WhatWg\Url</code>) compare by class and content. A subclass of one of them compares by
+     * instance identity.</li>
      * <li>Any other object compares by instance identity. Wrap it in a dedicated Value Object when value
      * semantics are desired.</li>
      * </ul>
@@ -52,6 +57,9 @@ interface ValueObject
      * <p>The contract pairs with <code>{@see ValueObject::equals}</code>: when <code>$a->equals($b)</code>
      * holds, <code>$a->hashCode() === $b->hashCode()</code> also holds. Repeated calls on the same instance
      * return the same hash within a single process. Stability across library versions is not guaranteed.</p>
+     *
+     * <p>Two different Value Objects can have the same hash too, so a match found by hash is confirmed with
+     * <code>{@see ValueObject::equals}</code>.</p>
      *
      * <p>A property compared by instance identity contributes a random token bound to that instance. No other
      * object ever receives the same token, even after the instance is released, so the hash of a Value Object

@@ -2,8 +2,6 @@
 
 [![License](https://img.shields.io/badge/license-MIT-green)](https://github.com/tiny-blocks/value-object/blob/main/LICENSE)
 
-Documentation: [tiny-blocks.github.io/value-object](https://tiny-blocks.github.io/value-object/)
-
 * [Overview](#overview)
 * [Installation](#installation)
 * [How to use](#how-to-use)
@@ -30,6 +28,8 @@ its identifier. PHP compares objects either by instance or with loose rules.
 
 The library gives the `ValueObject` interface, with `equals` and `hashCode`, and the `ValueObjectBehavior` trait, which
 implements both by comparing every property.
+
+Documentation: [tiny-blocks.github.io/value-object](https://tiny-blocks.github.io/value-object/)
 
 ## Installation
 

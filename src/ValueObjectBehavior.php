@@ -9,8 +9,6 @@ use TinyBlocks\Vo\Internal\Elements;
 
 /**
  * Default implementation of {@see ValueObject}, driven by the whole state of the class that uses it.
- *
- * @phpstan-require-implements ValueObject
  */
 trait ValueObjectBehavior
 {

@@ -16,7 +16,6 @@ final class ObjectIdentity
 
     public static function of(object $subject): string
     {
-        /** @var WeakMap<object, string> $tokens */
         static $tokens = new WeakMap();
 
         return $tokens[$subject] ??= random_bytes(self::TOKEN_LENGTH);

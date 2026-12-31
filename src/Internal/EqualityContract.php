@@ -8,7 +8,6 @@ use ReflectionMethod;
 
 final class EqualityContract
 {
-    /** @var array<class-string, bool> */
     private static array $classes = [];
 
     private function __construct()

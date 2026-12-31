@@ -38,4 +38,20 @@ parameters:
           path: tests/Unit/ValueObjectBehaviorEqualsTest.php
         - identifier: missingType.parameter
           path: tests/Unit/ValueObjectBehaviorEqualsTest.php
+        # The code of src/Internal/ and the private members carry no PHPDoc, so the types of their iterables,
+        # generics, and mixed values are not known to the analyzer.
+        - identifier: method.nonObject
+          paths:
+            - src/Internal/ClassLayout.php
+        - identifier: missingType.generics
+          paths:
+            - src/Internal/ClassLayout.php
+        - identifier: offsetAccess.nonOffsetAccessible
+          paths:
+            - src/Internal/ObjectIdentity.php
+        - identifier: return.type
+          paths:
+            - src/Internal/ClassLayout.php
+            - src/Internal/EqualityContract.php
+            - src/Internal/ObjectIdentity.php
     reportUnmatchedIgnoredErrors: true

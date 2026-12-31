@@ -14,13 +14,8 @@ use function get_mangled_object_vars;
 
 final class ClassLayout
 {
-    /** @var array<class-string, ClassLayout> */
     private static array $layouts = [];
 
-    /**
-     * @param array<string, ReflectionProperty> $hooked
-     * @param ReflectionClass<object> $reflection
-     */
     private function __construct(private readonly array $hooked, private readonly ReflectionClass $reflection)
     {
     }
